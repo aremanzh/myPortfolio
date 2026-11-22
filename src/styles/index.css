@@ -473,6 +473,16 @@ body::after {
   inset: 0;
   z-index: 90;
   pointer-events: none;
+  /* The script removes this within about five seconds. If it never runs
+     (blocked, failed to load), the page underneath is complete HTML and must
+     not stay hidden: let go of it. */
+  animation: preloader-release 0.4s 10s forwards;
+}
+@keyframes preloader-release {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
 }
 .preloader__panel {
   position: absolute;

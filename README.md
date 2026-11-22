@@ -127,6 +127,7 @@ src/
   pages/                Home, Works, WorkDetail, Contact, NotFound
   styles/index.css      tokens, type scale, component classes
 scripts/content.mjs     validate content, resize images, write the sitemap
+scripts/csp.mjs         after the build: hash each page's inline scripts for nginx
 public/admin/           the CMS page and its config.yml
 public/uploads/         images uploaded through the CMS
 submission/             award submission kit: text, screenshots, video (not deployed)
@@ -196,11 +197,39 @@ What the container's nginx (`docker/nginx.conf`) does:
   immutable. HTML is `no-cache`.
 - Text assets are gzip-compressed at build time and served with `gzip_static`.
 - Security headers are added: nosniff, referrer policy, frame options, a
-  permissions policy, a cross-origin opener policy and the no-risk part of a
-  Content Security Policy (`frame-ancestors`, `object-src`, `base-uri`).
-  There is no `script-src` yet: see the note in
-  `docker/security-headers.conf`. HSTS belongs to Cloudflare and the host
+  permissions policy, a cross-origin opener policy and a Content Security
+  Policy in two parts. `frame-ancestors`, `object-src` and `base-uri` go on
+  everything (`docker/security-headers.conf`). `script-src` goes on pages
+  only and is generated; see below. HSTS belongs to Cloudflare and the host
   nginx.
+
+### Script policy
+
+Each page may run scripts from this origin plus exactly the inline scripts the
+build put in it, listed by hash: `script-src 'self' 'sha256-…'`. The inline
+scripts (the reduced-motion check and React Router's hydration data) differ
+per page and per build, so `scripts/csp.mjs` hashes them after every build
+and writes the nginx `map` and header into `build/nginx`, which the
+Dockerfile copies into the image. Nothing is hand-maintained, and a CMS edit
+gets fresh hashes in the same build. The CMS under `/admin/` is not covered
+(its script comes from a CDN, pinned by `integrity`).
+
+It ships as **Report-Only**: the browser logs what it would block to the
+console and blocks nothing. To enforce it:
+
+1. Open the live site with DevTools open and read the console. Expect one
+   report that is not ours: Cloudflare adds a small inline script for its
+   JavaScript bot detection, different on every request, so no hash can
+   allow it.
+2. Decide what to do about that one. Enforcing blocks it, which costs
+   Cloudflare that signal (check first that no firewall rule of yours relies
+   on it); or turn JavaScript Detections off in Cloudflare's bot settings.
+3. Set `ARG CSP_MODE=enforce` in the `Dockerfile` and deploy. The smoke test
+   checks whichever mode is set.
+
+If a page ever ships with a script the policy does not list, the app will not
+start on it. The preloader lets go after ten seconds for that case (and for a
+script that simply fails to load), leaving the prerendered page readable.
 
 To host it without Docker, serve `build/client` with the same rules. The
 essential one is:

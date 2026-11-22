@@ -56,6 +56,24 @@ HEADER=x-content-type-options; check "security headers on pages" nosniff "$(head
 HEADER=cross-origin-opener-policy; check "opener policy on pages" same-origin-allow-popups "$(header /works)"
 HEADER=content-security-policy; check "framing and base-uri policy on pages" "frame-ancestors 'self'; object-src 'none'; base-uri 'none'" "$(header /works)"
 
+# The script policy lists each page's own inline scripts by hash. Whichever
+# header carries it (Report-Only or enforced: CSP_MODE in the Dockerfile), a
+# hash worked out here from the page itself has to be in it.
+script_policy() { curl -s -o /dev/null -D - "$BASE$1" | tr -d '\r' | sed -n "s/^content-security-policy\(-report-only\)\{0,1\}: \(script-src .*\)/\2/Ip" | head -1; }
+inline_hash=$(curl -s "$BASE/works" | grep -o '<script>try{[^<]*</script>' | head -1 | sed 's/^<script>//; s/<\/script>$//' | tr -d '\n' | openssl dgst -sha256 -binary | openssl base64)
+# Compared as strings, not piped into `grep -q`: under pipefail a grep that
+# exits on its first match fails the pipeline that fed it.
+# `|| true`: `head -1` closing the pipe early is not a failure here.
+page_policy=$(script_policy /works || true)
+fallback_policy=$(script_policy /no-such-page || true)
+check "script policy lists the page's inline script" yes "$([[ $page_policy == *"'sha256-$inline_hash'"* ]] && echo yes)"
+# Both ways of addressing a page must get the same hashes: nginx resolves
+# /works and /works/ differently, and a miss leaves the app's scripts blocked.
+check "script policy is the same with a trailing slash" "$page_policy" "$(script_policy /works/ || true)"
+check "script policy on the home page" yes "$([[ $(script_policy / || true) == "script-src 'self' 'sha256-"* ]] && echo yes)"
+check "script policy on the 404 page" yes "$([[ $fallback_policy == "script-src 'self' 'sha256-"* ]] && echo yes)"
+check "no script policy on the CMS" "" "$(script_policy /admin/ || true)"
+
 asset=$(curl -s "$BASE/" | grep -o '/assets/entry\.client-[^"]*\.js' | head -1)
 HEADER=cache-control; check "hashed asset immutable" "public, max-age=31536000, immutable" "$(header "$asset")"
 HEADER=x-content-type-options; check "security headers on assets" nosniff "$(header "$asset")"
