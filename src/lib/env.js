@@ -6,18 +6,21 @@ const query = (q) =>
     : false;
 
 /*
- * Motion is on by default, whatever the device's prefers-reduced-motion says:
- * plenty of Windows machines have "Animation effects" off without their owner
- * knowing, and the site is mostly still without it. A visitor who wants less
- * movement turns it off from the footer or the command palette; the choice is
- * kept in localStorage and applied from the next page load (setReducedMotion
- * reloads), which keeps every effect predictable.
+ * Motion follows the device first: a visitor whose system asks for reduced
+ * motion (prefers-reduced-motion) gets the still version without having to
+ * find a setting. The footer and the command palette can then turn motion
+ * down or back up; that choice is kept in localStorage, wins over the device
+ * setting in both directions, and is applied from the next page load
+ * (setReducedMotion reloads), which keeps every effect predictable.
  *
- * The same choice puts `motion-reduced` on <html> before the first paint
- * (root.jsx), which is what the reduced-motion CSS keys on.
+ * The same rule puts `motion-reduced` on <html> before the first paint
+ * (MOTION_SCRIPT below, inlined by root.jsx), which is what the
+ * reduced-motion CSS keys on.
  */
 export const MOTION_KEY = "motion";
 export const MOTION_CLASS = "motion-reduced";
+
+const REDUCE_QUERY = "(prefers-reduced-motion: reduce)";
 
 function storedMotion() {
   if (typeof window === "undefined") return null;
@@ -28,7 +31,12 @@ function storedMotion() {
   }
 }
 
-export const reducedMotion = storedMotion() === "reduced";
+const stored = storedMotion();
+export const reducedMotion = stored === "reduced" || (stored !== "full" && query(REDUCE_QUERY));
+
+// The same decision as `reducedMotion`, as a string for the document <head>:
+// it has to run before the first paint, long before this module loads.
+export const MOTION_SCRIPT = `try{var m=localStorage.getItem("${MOTION_KEY}")}catch(e){}if(m==="reduced"||(m!=="full"&&window.matchMedia&&matchMedia("${REDUCE_QUERY}").matches))document.documentElement.classList.add("${MOTION_CLASS}")`;
 
 export function setReducedMotion(reduce) {
   try {

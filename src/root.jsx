@@ -11,7 +11,11 @@ import App from "./App";
 import NotFound from "./pages/NotFound";
 import { site } from "./data/site";
 import { pageMeta } from "./lib/meta";
+import { MOTION_SCRIPT } from "./lib/env";
 import { HTML_LANG, localeOf } from "./i18n";
+// The headline face is on screen first on every page, and the preloader holds
+// until fonts are in, so fetch it alongside the stylesheet instead of after it.
+import displayFont from "@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-standard-normal.woff2?url";
 
 const person = {
   "@context": "https://schema.org",
@@ -30,6 +34,12 @@ const person = {
 // served for paths that were not prerendered: redirects and unknown URLs,
 // none of which should be indexed or canonicalised to the home page.
 export const meta = () => pageMeta({ noindex: true });
+
+// One font only: preloading every face would just make them compete.
+// `crossOrigin` is required for font preloads, same-origin included.
+export const links = () => [
+  { rel: "preload", href: displayFont, as: "font", type: "font/woff2", crossOrigin: "anonymous" },
+];
 
 /** The HTML document around every page, prerendered or not. */
 export function Layout({ children }) {
@@ -57,13 +67,12 @@ export function Layout({ children }) {
           // Static data from site.json, not user input.
           dangerouslySetInnerHTML={{ __html: JSON.stringify(person) }}
         />
-        {/* Reduced motion is the visitor's choice on this site (lib/env.js).
-            Set the class before the first paint so nothing flashes in. */}
+        {/* Reduced motion: the device setting, unless the visitor chose
+            otherwise on this site (lib/env.js). Set the class before the
+            first paint so nothing flashes in. */}
         <script
           // Static string, no user input.
-          dangerouslySetInnerHTML={{
-            __html: 'try{if(localStorage.getItem("motion")==="reduced")document.documentElement.classList.add("motion-reduced")}catch(e){}',
-          }}
+          dangerouslySetInnerHTML={{ __html: MOTION_SCRIPT }}
         />
         {/* Without JS the preloader would cover the prerendered page forever. */}
         <noscript>

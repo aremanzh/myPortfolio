@@ -143,11 +143,15 @@ submission/             award submission kit: text, screenshots, video (not depl
   passes when the visitor moves on. Stages run in order and every duration is
   the real time spent on that card. The log lines come from the CMS.
 - **Command palette.** Cmd/Ctrl+K or `/` opens it. It lists pages, projects
-  and a few actions; nothing in it is exclusive to the keyboard.
+  and a few actions; nothing in it is exclusive to the keyboard. It is a
+  native modal `<dialog>`, so focus, Esc and the inert page behind it are the
+  browser's job.
 
 - **Reduced motion.** With `prefers-reduced-motion: reduce` there is no
   preloader, smooth scroll, custom cursor or text animation, and route changes
-  are instant. The cluster renders one static frame.
+  are instant. The cluster renders one static frame. The Motion switch in the
+  footer (and the command palette) overrides the device setting either way
+  and is remembered; see `lib/env.js`.
 - **Scroll restoration** is set to manual through
   `ScrollTrigger.clearScrollMemory("manual")` in `lib/gsap.js`. ScrollTrigger
   owns `history.scrollRestoration` and re-applies its value after each refresh,
@@ -191,8 +195,12 @@ What the container's nginx (`docker/nginx.conf`) does:
 - Hashed files (`/assets/`, `/uploads/_r/`) are cached for a year as
   immutable. HTML is `no-cache`.
 - Text assets are gzip-compressed at build time and served with `gzip_static`.
-- Security headers are added: nosniff, referrer policy, frame options and a
-  permissions policy. HSTS belongs to Cloudflare and the host nginx.
+- Security headers are added: nosniff, referrer policy, frame options, a
+  permissions policy, a cross-origin opener policy and the no-risk part of a
+  Content Security Policy (`frame-ancestors`, `object-src`, `base-uri`).
+  There is no `script-src` yet: see the note in
+  `docker/security-headers.conf`. HSTS belongs to Cloudflare and the host
+  nginx.
 
 To host it without Docker, serve `build/client` with the same rules. The
 essential one is:

@@ -120,7 +120,7 @@ function Case({ project, index, next }) {
           {/* Shown whole and still: screenshots are UI, so nothing is cropped,
               and a generated cover is a live canvas under the pointer. */}
           <div className="absolute inset-0">
-            <ProjectCover project={project} sizes="94vw" eager live />
+            <ProjectCover project={project} sizes="94vw" eager priority="high" live />
           </div>
         </div>
         {caption && (
@@ -203,12 +203,12 @@ function Case({ project, index, next }) {
       <TLink
         to={`/works/${next.slug}`}
         name={next.title}
-        className="group block border-t border-[color:var(--line)]"
+        className="next block border-t border-[color:var(--line)]"
         data-cursor={t("case.next")}
       >
         <div className="wrap py-[clamp(3.5rem,8vw,8rem)]">
           <p className="t-mono eyebrow">{t("case.nextProject")}</p>
-          <p className="t-display mt-6 transition-transform duration-700 ease-out group-hover:translate-x-4">
+          <p className="next__title t-display mt-6">
             {next.title}
           </p>
         </div>

@@ -8,8 +8,14 @@ import PodType from "./PodType";
  *
  * `live` turns the generated cover into the interactive simulation; keep it
  * for the one large cover on a case page.
+ *
+ * `eager` is for a cover that is on screen when the page opens. `priority`
+ * is the browser's fetch priority: "high" for the one image that is the
+ * largest thing in the first view, "low" for one that sits in the viewport
+ * but starts hidden (lazy loading cannot defer those). Leave both off for
+ * everything further down the page.
  */
-export default function ProjectCover({ project, sizes = "100vw", eager = false, live = false }) {
+export default function ProjectCover({ project, sizes = "100vw", eager = false, priority, live = false }) {
   const { cover, mark, type, stack, tone } = project;
 
   if (cover) {
@@ -23,6 +29,7 @@ export default function ProjectCover({ project, sizes = "100vw", eager = false, 
           width={cover.width}
           height={cover.height}
           loading={eager ? "eager" : "lazy"}
+          fetchPriority={priority}
           decoding="async"
         />
       </div>

@@ -11,7 +11,11 @@ import { TLink } from "./Transition";
 import { OPEN_PALETTE } from "./CommandPalette";
 import Mark from "./Mark";
 
-const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
+// userAgentData where the browser has it; navigator.platform is deprecated.
+const isMac = () => /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || "");
+
+// The menu only exists below Tailwind's `md` breakpoint.
+const WIDE = "(min-width: 768px)";
 
 const LINKS = [
   { to: "/works", key: "nav.work" },
@@ -20,7 +24,7 @@ const LINKS = [
 ];
 
 /** Same page in the other language. */
-function LanguageSwitch({ className = "", tabIndex }) {
+function LanguageSwitch({ className = "" }) {
   const t = useT();
   const locale = useLocale();
   const { pathname, hash } = useLocation();
@@ -34,7 +38,6 @@ function LanguageSwitch({ className = "", tabIndex }) {
       className={className}
       lang={other}
       aria-label={t("lang.switchTo")}
-      tabIndex={tabIndex}
     >
       <span aria-hidden="true">
         <span className={locale === "en" ? "nav__lang-on" : "nav__lang-off"}>EN</span>
@@ -45,7 +48,7 @@ function LanguageSwitch({ className = "", tabIndex }) {
   );
 }
 
-function SoundToggle({ className = "", tabIndex }) {
+function SoundToggle({ className = "" }) {
   const t = useT();
   // "waiting": on, but the browser has not let anything play yet this visit.
   // Pressing it then starts sound instead of turning it off.
@@ -60,7 +63,6 @@ function SoundToggle({ className = "", tabIndex }) {
       aria-label={label}
       title={state === "waiting" ? label : undefined}
       onClick={toggleSound}
-      tabIndex={tabIndex}
     >
       <span className={`nav__sound ${state === "on" ? "is-on" : ""} ${state === "waiting" ? "is-waiting" : ""}`} aria-hidden="true">
         <i />
@@ -107,14 +109,35 @@ export default function Nav() {
     lockScroll(open);
     if (!open) return undefined;
 
+    // The menu covers the page, so the page must not take focus or be read
+    // out from behind it. The header (with the Close button) stays live.
+    const behind = document.querySelectorAll("main, footer");
+    behind.forEach((el) => {
+      el.inert = true;
+    });
+
     const onKey = (event) => {
       if (event.key === "Escape") {
         setOpen(false);
         toggle.current.focus();
       }
     };
+    // Rotating or resizing past the breakpoint hides the menu and its button
+    // in CSS; close it too, or the page stays locked with nothing to close.
+    const wide = window.matchMedia(WIDE);
+    const onWide = (event) => {
+      if (event.matches) setOpen(false);
+    };
+
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    wide.addEventListener("change", onWide);
+    return () => {
+      behind.forEach((el) => {
+        el.inert = false;
+      });
+      window.removeEventListener("keydown", onKey);
+      wide.removeEventListener("change", onWide);
+    };
   }, [open]);
 
   useGSAP(
@@ -216,7 +239,9 @@ export default function Nav() {
         </div>
       </header>
 
-      <div ref={menu} id="menu" className="menu theme-paper md:hidden" aria-hidden={!open} data-lenis-prevent>
+      {/* `inert` while closed: out of the tab order and the accessibility
+          tree in one go, links included. */}
+      <div ref={menu} id="menu" className="menu theme-paper md:hidden" inert={!open} data-lenis-prevent>
         <nav aria-label={t("nav.mobile")}>
           <ul className="grid gap-1">
             {[{ to: "/", key: "nav.home" }, ...LINKS].map((link) => (
@@ -225,7 +250,6 @@ export default function Nav() {
                   to={link.to}
                   name={t(link.key)}
                   className="menu__in t-display block"
-                  tabIndex={open ? 0 : -1}
                   onClick={() => setOpen(false)}
                 >
                   {t(link.key)}
@@ -236,14 +260,14 @@ export default function Nav() {
         </nav>
 
         <div className="t-mono mt-10 grid gap-6">
-          <SoundToggle className="nav__toggle justify-self-start" tabIndex={open ? 0 : -1} />
-          <a href={`mailto:${site.email}`} className="break-all" tabIndex={open ? 0 : -1}>
+          <SoundToggle className="nav__toggle justify-self-start" />
+          <a href={`mailto:${site.email}`} className="break-all">
             {site.email}
           </a>
           <ul className="flex flex-wrap gap-x-6 gap-y-2">
             {site.socials.map((social) => (
               <li key={social.label}>
-                <a href={social.href} target="_blank" rel="noreferrer" tabIndex={open ? 0 : -1}>
+                <a href={social.href} target="_blank" rel="noreferrer">
                   {social.label}
                 </a>
               </li>

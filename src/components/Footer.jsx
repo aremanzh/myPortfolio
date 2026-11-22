@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useLocalTime } from "../lib/hooks";
 import { scrollToTarget } from "../lib/scroll";
 import { reducedMotion, setReducedMotion, useHydrated } from "../lib/env";
@@ -23,12 +23,17 @@ function CopyEmail() {
   const t = useT();
   const { site } = useContent();
   const [copied, setCopied] = useState(false);
+  const reset = useRef(0);
+
+  useEffect(() => () => clearTimeout(reset.current), []);
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(site.email);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      // A second click restarts the two seconds instead of stacking timers.
+      clearTimeout(reset.current);
+      reset.current = setTimeout(() => setCopied(false), 2000);
     } catch {
       // Clipboard blocked (insecure origin, permissions): open the mail client.
       window.location.href = `mailto:${site.email}`;
@@ -36,14 +41,21 @@ function CopyEmail() {
   };
 
   return (
-    <button type="button" onClick={copy} className="text-left" data-cursor={copied ? t("footer.copiedCursor") : t("footer.copyCursor")}>
-      <span className="t-mono block text-[color:var(--muted)]" aria-live="polite">
-        {copied ? t("footer.copied") : t("footer.copyHint")}
+    <div>
+      <button type="button" onClick={copy} className="text-left" data-cursor={copied ? t("footer.copiedCursor") : t("footer.copyCursor")}>
+        <span className="t-mono block text-[color:var(--muted)]">
+          {copied ? t("footer.copied") : t("footer.copyHint")}
+        </span>
+        <span className="link mt-2 inline-block break-all text-[clamp(1.15rem,2.4vw,2.2rem)] font-medium tracking-tight">
+          {site.email}
+        </span>
+      </button>
+      {/* The announcement sits beside the button: a live region inside a
+          button is not reliably read out. */}
+      <span role="status" className="sr-only">
+        {copied ? t("footer.copied") : ""}
       </span>
-      <span className="link mt-2 inline-block break-all text-[clamp(1.15rem,2.4vw,2.2rem)] font-medium tracking-tight">
-        {site.email}
-      </span>
-    </button>
+    </div>
   );
 }
 

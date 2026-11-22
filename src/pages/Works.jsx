@@ -16,7 +16,7 @@ const pad = (n) => String(n).padStart(2, "0");
  * A project card. The lead card sits beside its text instead of above it, so
  * a full-width row stays about as tall as a normal one.
  */
-function Card({ project, index, lead }) {
+function Card({ project, index, lead, first }) {
   const t = useT();
   const meta = [project.type, project.year].filter(Boolean).join(" · ");
 
@@ -31,6 +31,9 @@ function Card({ project, index, lead }) {
         <ProjectCover
           project={project}
           sizes={lead ? "(min-width: 768px) 62vw, 92vw" : "(min-width: 768px) 46vw, 92vw"}
+          // The first cover is in the first view and the largest thing in it.
+          eager={first}
+          priority={first ? "high" : undefined}
         />
       </div>
       <div className={`mt-5 flex items-start justify-between gap-6 ${lead ? "md:col-span-4 md:mt-0 md:pb-1" : ""}`}>
@@ -122,7 +125,7 @@ export default function Works() {
           const column = leadSpans ? (index - 1) % 2 : index % 2;
           return (
             <li key={project.slug} className={isLead ? "md:col-span-2" : column === 1 ? "md:mt-32" : ""}>
-              <Card project={project} index={index} lead={isLead} />
+              <Card project={project} index={index} lead={isLead} first={index === 0} />
             </li>
           );
         })}

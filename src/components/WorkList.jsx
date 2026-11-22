@@ -102,7 +102,9 @@ export default function WorkList({ projects }) {
               index === previous ? "is-prev" : ""
             }`}
           >
-            <ProjectCover project={project} sizes="30vw" />
+            {/* Fixed at the top of the viewport and invisible until a row
+                is hovered: keep these out of the way of what is on screen. */}
+            <ProjectCover project={project} sizes="30vw" priority="low" />
           </div>
         ))}
       </div>

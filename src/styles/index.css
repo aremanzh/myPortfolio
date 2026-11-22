@@ -32,6 +32,8 @@
   --line: color-mix(in srgb, var(--fg) 16%, transparent);
   --muted: color-mix(in srgb, var(--fg) 64%, transparent);
   --accent: var(--signal);
+  /* Focus ring: the accent, which is cut to hold 3:1 on each background. */
+  --focus: var(--accent);
 }
 /* The signal orange is under 3:1 on paper, so headline accents there use a
    deeper cut of it. */
@@ -55,6 +57,8 @@
 .theme-signal {
   --fg: var(--ink);
   --bg: var(--signal);
+  /* Orange on orange would vanish. */
+  --focus: var(--ink);
   background: var(--bg);
   color: var(--fg);
 }
@@ -72,6 +76,12 @@
   html {
     background: var(--ink);
     color: var(--paper);
+    /* A dark site: scrollbars and form controls follow. */
+    color-scheme: dark;
+    accent-color: var(--signal);
+    /* Keep the scrollbar's space while the page is locked (preloader, mobile
+       menu), so nothing jumps sideways when it comes back. */
+    scrollbar-gutter: stable;
     font-family: "Bricolage Grotesque Variable", system-ui, sans-serif;
     font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
@@ -99,7 +109,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--signal);
+    outline: 2px solid var(--focus);
     outline-offset: 4px;
     border-radius: 2px;
   }
@@ -182,6 +192,17 @@ body::after {
 .t-display {
   font-size: clamp(2.9rem, 10.2vw, 11rem);
   line-height: 0.86;
+}
+
+/* Headlines break into even lines; running text avoids a lone last word.
+   Both are ignored where unsupported. */
+.t-display,
+.t-title {
+  text-wrap: balance;
+}
+.t-lead,
+.t-body {
+  text-wrap: pretty;
 }
 
 .t-title {
@@ -536,6 +557,11 @@ body::after {
 .nav button {
   pointer-events: auto;
 }
+/* The bar is blended as a whole, so white is what always contrasts: it comes
+   out light on the dark sections and dark on the paper ones. */
+.nav :focus-visible {
+  outline-color: #fff;
+}
 .nav__brand {
   display: inline-flex;
   align-items: center;
@@ -683,30 +709,37 @@ body::after {
 /* -------------------------------------------------------------------------
    Command palette
    ---------------------------------------------------------------------- */
+/* A native modal <dialog>: the browser puts it in the top layer, dims the page
+   through ::backdrop and keeps it closed with its own display rule, so there
+   is no `display` here. */
 .palette {
-  position: fixed;
-  inset: 0;
-  z-index: 85;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 16vh var(--gutter) 2rem;
-  background: color-mix(in srgb, var(--ink) 72%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  /* No open animation: it is opened from the keyboard, where any delay reads as lag. */
-}
-.palette__panel {
   --fg: var(--paper);
   --line: color-mix(in srgb, var(--paper) 16%, transparent);
   --muted: color-mix(in srgb, var(--paper) 64%, transparent);
-  width: min(40rem, 100%);
+  width: min(40rem, calc(100% - 2 * var(--gutter)));
+  margin: 16vh auto 0;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 0.9rem;
   background: var(--ink-2);
   color: var(--paper);
   box-shadow: 0 2rem 5rem rgb(0 0 0 / 0.5);
   overflow: hidden;
+  /* No open animation: it is opened from the keyboard, where any delay reads as lag. */
+}
+/* Scrolling over the panel or the backdrop stays there instead of moving the
+   page behind. The backdrop needs `overflow` to count as a scroll container. */
+.palette:modal {
+  overscroll-behavior: contain;
+}
+.palette::backdrop {
+  /* --ink at 72%. Written out: older browsers do not pass custom properties
+     to ::backdrop. */
+  background: rgb(12 11 10 / 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 .palette__input {
   display: flex;
@@ -730,8 +763,9 @@ body::after {
 .palette__input input:focus-visible {
   outline: none;
 }
+/* Placeholders are text too: 56% keeps them above 4.5:1 on the panel. */
 .palette__input input::placeholder {
-  color: color-mix(in srgb, var(--paper) 36%, transparent);
+  color: color-mix(in srgb, var(--paper) 56%, transparent);
 }
 .palette__list {
   max-height: min(22rem, 46vh);
@@ -760,15 +794,33 @@ body::after {
   color: inherit;
 }
 .palette__empty {
-  padding: 1.25rem 0.85rem;
+  padding: 1.25rem 1.25rem;
   color: var(--muted);
+}
+/* The status line is always in the page so it can announce; it only takes
+   up room when it has something to say. */
+.palette__empty:empty {
+  display: none;
 }
 .palette__hint {
   display: flex;
+  align-items: center;
   gap: 1.5rem;
   padding: 0.75rem 1.25rem;
   border-top: 1px solid var(--line);
   color: var(--muted);
+}
+.palette__close {
+  margin-left: auto;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  transition: color 0.2s var(--ease-out);
+}
+@media (hover: hover) {
+  .palette__close:hover {
+    color: var(--fg);
+  }
 }
 
 /* -------------------------------------------------------------------------
@@ -1296,10 +1348,20 @@ body::after {
 .field textarea {
   min-height: 9rem;
   resize: vertical;
+  /* Grows with the message where supported; the handle still works. */
+  field-sizing: content;
 }
+/* Placeholders are text too: 56% keeps them above 4.5:1 on the page. */
 .field input::placeholder,
 .field textarea::placeholder {
-  color: color-mix(in srgb, var(--fg) 28%, transparent);
+  color: color-mix(in srgb, var(--fg) 56%, transparent);
+}
+/* Only after the visitor has been in the field, never on a fresh form. The
+   dashed line says it without relying on the colour. */
+.field input:user-invalid,
+.field textarea:user-invalid {
+  border-bottom-style: dashed;
+  border-bottom-color: var(--signal);
 }
 .field input:focus,
 .field textarea:focus {
@@ -1313,16 +1375,107 @@ body::after {
 }
 
 /* -------------------------------------------------------------------------
-   Reduced motion: keep the layout, drop the movement. On when the visitor
-   chose it on this site (footer or command palette), see lib/env.js.
+   Next project (foot of a case page)
    ---------------------------------------------------------------------- */
-.motion-reduced *,
-.motion-reduced *::before,
-.motion-reduced *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
-  scroll-behavior: auto !important;
+.next__title {
+  transition: transform 0.7s var(--ease-out);
+}
+@media (hover: hover) {
+  :root:not(.motion-reduced) .next:hover .next__title {
+    transform: translateX(1rem);
+  }
+}
+
+/* -------------------------------------------------------------------------
+   Reduced motion: keep the layout and the colour changes, drop the movement.
+   `motion-reduced` is on <html> when the device asks for reduced motion or
+   the visitor chose it here (footer, command palette), see lib/env.js.
+
+   Each moving thing is named. A blanket "0.01ms on everything" would also
+   kill the colour and underline fades, which are not motion.
+   ---------------------------------------------------------------------- */
+/* Running on their own: stopped, left in their resting state. */
+.motion-reduced .badge--on .badge__dot::after,
+.motion-reduced .chip--running .chip__dot,
+.motion-reduced .log__line.is-current::after {
+  animation: none;
+}
+/* Sliding, growing or wiping: they keep their colour fades and take the
+   end position at once. */
+.motion-reduced .nav,
+.motion-reduced .btn,
+.motion-reduced .btn::before,
+.motion-reduced .btn svg,
+.motion-reduced .nav__kbd,
+.motion-reduced .hud__chaos,
+.motion-reduced .frame .cover {
+  transition-property: color, background-color, border-color, opacity;
+}
+/* The slow zoom on a hovered cover has no still equivalent worth keeping. */
+.motion-reduced .card:hover .frame .cover,
+.motion-reduced .card:focus-visible .frame .cover {
+  transform: none;
+}
+
+/* -------------------------------------------------------------------------
+   Forced colours (Windows High Contrast): the system repaints everything and
+   drops gradients and shadows, so anything that said something with one of
+   those says it another way here.
+   ---------------------------------------------------------------------- */
+@media (forced-colors: active) {
+  /* Film grain is a background image. */
+  body::after {
+    display: none;
+  }
+  /* Underlines are drawn as gradients. */
+  .link--on {
+    text-decoration: underline;
+  }
+  @media (hover: hover) {
+    .link:hover {
+      text-decoration: underline;
+    }
+    .link--on:hover {
+      text-decoration: none;
+    }
+  }
+  /* The field's focus line is a border colour plus a shadow. */
+  .field input:focus-visible,
+  .field textarea:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  /* The highlighted command is a background colour. */
+  .palette__item.is-active {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+/* -------------------------------------------------------------------------
+   Touch: the small mono links and buttons get a taller target. The extra
+   area is a pseudo-element, so nothing in the layout moves.
+   ---------------------------------------------------------------------- */
+@media (pointer: coarse) {
+  .nav a,
+  .nav button,
+  .menu .t-mono a,
+  .menu .t-mono button,
+  .t-mono .link,
+  .link.t-mono {
+    position: relative;
+  }
+  .nav a::after,
+  .nav button::after,
+  .menu .t-mono a::after,
+  .menu .t-mono button::after,
+  .t-mono .link::after,
+  .link.t-mono::after {
+    content: "";
+    position: absolute;
+    inset: -0.6rem -0.4rem;
+  }
 }
 
 @tailwind utilities;

@@ -53,6 +53,8 @@ HEADER=location; check "/contacts redirects" /contact "$(header /contacts)"
 HEADER=content-type; check "page is html" "text/html; charset=utf-8" "$(header /works)"
 HEADER=cache-control; check "page not cached" no-cache "$(header /works)"
 HEADER=x-content-type-options; check "security headers on pages" nosniff "$(header /works)"
+HEADER=cross-origin-opener-policy; check "opener policy on pages" same-origin-allow-popups "$(header /works)"
+HEADER=content-security-policy; check "framing and base-uri policy on pages" "frame-ancestors 'self'; object-src 'none'; base-uri 'none'" "$(header /works)"
 
 asset=$(curl -s "$BASE/" | grep -o '/assets/entry\.client-[^"]*\.js' | head -1)
 HEADER=cache-control; check "hashed asset immutable" "public, max-age=31536000, immutable" "$(header "$asset")"

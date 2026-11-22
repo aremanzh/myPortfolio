@@ -22,6 +22,15 @@ const TransitionContext = createContext({ go: () => {} });
 let covering = false;
 export const introDelay = () => (covering ? 0.45 : 0.05);
 
+/**
+ * A scroll moves the view, not the keyboard: put focus where the visitor has
+ * just been taken, so Tab and a screen reader carry on from there. Targets
+ * are `tabIndex={-1}` regions (the page's <main>, a section).
+ */
+function focusTarget(target) {
+  if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+}
+
 function splitTarget(to) {
   const [path, hash] = to.split("#");
   return { path: path || "/", hash: hash ? `#${hash}` : "" };
@@ -38,6 +47,7 @@ export function TransitionProvider({ children }) {
   const overlay = useRef(null);
   const label = useRef(null);
   const busy = useRef(false);
+  const shown = useRef(`${location.pathname}${location.hash}`);
 
   const go = useCallback(
     (target, name = "", { locale } = {}) => {
@@ -48,6 +58,7 @@ export function TransitionProvider({ children }) {
 
       if (normalizePath(path) === normalizePath(location.pathname)) {
         scrollToTarget(hash || 0);
+        if (hash) focusTarget(document.querySelector(hash));
         return;
       }
       if (busy.current) return;
@@ -75,6 +86,12 @@ export function TransitionProvider({ children }) {
   useBrowserLayoutEffect(() => {
     const target = location.hash && document.querySelector(location.hash);
     scrollToTarget(target || 0, { immediate: true });
+
+    // A new page, not the first load: the link that was followed is gone, so
+    // start the visitor at the new content instead of leaving focus nowhere.
+    const here = `${location.pathname}${location.hash}`;
+    if (shown.current !== here) focusTarget(target || document.getElementById("main"));
+    shown.current = here;
 
     // Layout of the new page is in place; let ScrollTrigger measure it.
     const refresh = requestAnimationFrame(() => ScrollTrigger.refresh());

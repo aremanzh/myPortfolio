@@ -14,9 +14,19 @@
       the repository. There is no server and no database behind this page;
       write access is whatever your GitHub token allows.
 
-      The version is pinned on purpose. To upgrade, change the number here
-      and re-test the admin.
+      The version is pinned on purpose, and so is the file: `integrity`
+      makes the browser refuse the script if the CDN ever serves different
+      bytes for this version. To upgrade, change the number, replace the hash
+      with the output of
+
+        curl -sL https://unpkg.com/@sveltia/cms@<version>/dist/sveltia-cms.js           | openssl dgst -sha384 -binary | openssl base64 -A
+
+      (prefixed with "sha384-"), and re-test the admin.
     -->
-    <script src="https://unpkg.com/@sveltia/cms@0.266.0/dist/sveltia-cms.js"></script>
+    <script
+      src="https://unpkg.com/@sveltia/cms@0.266.0/dist/sveltia-cms.js"
+      integrity="sha384-MvIc9V6dpnf1+8gMj6610BmYWClYbpAyg810CA5ad7jCJmLlpGsOZTJOpOewp0wn"
+      crossorigin="anonymous"
+    ></script>
   </body>
 </html>

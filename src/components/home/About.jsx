@@ -36,7 +36,13 @@ export default function About() {
   );
 
   return (
-    <section ref={root} id="about" className="section theme-paper lip relative z-10 -mt-[clamp(1.25rem,3vw,2.5rem)]">
+    // tabIndex: "About" in the nav scrolls here and moves focus with it.
+    <section
+      ref={root}
+      id="about"
+      tabIndex={-1}
+      className="section theme-paper lip relative z-10 -mt-[clamp(1.25rem,3vw,2.5rem)] outline-none"
+    >
       <div className="wrap grid gap-12 lg:grid-cols-12 lg:gap-10">
         <div className="lg:col-span-4">
           <h2 className="t-mono eyebrow">{t("about.eyebrow")}</h2>

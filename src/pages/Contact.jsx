@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useDocumentTitle, useIntro, useLocalTime } from "../lib/hooks";
 import { contentFor, useContent } from "../data/site";
 import { localeOf, translate, useT } from "../i18n";
@@ -11,16 +11,34 @@ const SENDING = "sending";
 const SENT = "sent";
 const FAILED = "failed";
 
+// Long enough for a slow connection, short enough that the button comes back.
+const SEND_TIMEOUT_MS = 20000;
+
 function ContactForm() {
   const t = useT();
   const { site } = useContent();
   const [status, setStatus] = useState(IDLE);
+  const sent = useRef(null);
+  const form = useRef(null);
+  const wasSent = useRef(false);
+
+  // The form and its confirmation replace each other, which removes whatever
+  // had focus (the Send button, then "Send another"). Hand focus to what took
+  // its place so it is read out and the keyboard is not sent back to the top.
+  useEffect(() => {
+    if (status === SENT) {
+      wasSent.current = true;
+      sent.current.focus();
+    } else if (status === IDLE && wasSent.current) {
+      wasSent.current = false;
+      form.current.elements.name.focus();
+    }
+  }, [status]);
 
   // The form also works without JS: it posts straight to the endpoint.
   const submit = async (event) => {
     event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
+    const data = new FormData(event.currentTarget);
 
     // Honeypot: real visitors never see or fill this field.
     if (data.get("website")) {
@@ -41,9 +59,10 @@ function ContactForm() {
         method: "POST",
         body: data,
         headers: { Accept: "application/json" },
+        // Without this a stalled request leaves the button on "Sending" forever.
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });
       if (!response.ok) throw new Error(`Form endpoint answered ${response.status}`);
-      form.reset();
       setStatus(SENT);
     } catch (error) {
       console.error(error);
@@ -53,7 +72,7 @@ function ContactForm() {
 
   if (status === SENT) {
     return (
-      <div role="status" className="border-t border-[color:var(--line)] pt-8">
+      <div ref={sent} role="status" tabIndex={-1} className="border-t border-[color:var(--line)] pt-8 outline-none">
         <p className="t-lead">
           {t("contact.sentPre")}
           <span className="serif accent">{t("contact.sentAccent")}</span>
@@ -70,6 +89,7 @@ function ContactForm() {
 
   return (
     <form
+      ref={form}
       action={preview ? undefined : site.formEndpoint}
       method="POST"
       onSubmit={submit}
@@ -85,6 +105,7 @@ function ContactForm() {
             name="name"
             type="text"
             autoComplete="name"
+            enterKeyHint="next"
             placeholder={t("contact.namePlaceholder")}
             required
           />
@@ -98,6 +119,11 @@ function ContactForm() {
             name="email"
             type="email"
             autoComplete="email"
+            // An address, not prose: no autocorrect or capital first letter.
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck="false"
+            enterKeyHint="next"
             placeholder={t("contact.emailPlaceholder")}
             required
           />

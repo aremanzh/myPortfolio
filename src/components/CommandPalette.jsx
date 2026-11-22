@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
-import { lockScroll, scrollToTarget } from "../lib/scroll";
+import { scrollToTarget } from "../lib/scroll";
 import { normalizePath, reducedMotion, setReducedMotion } from "../lib/env";
 import { useContent } from "../data/site";
 import { useProjects } from "../data/projects";
@@ -14,18 +14,24 @@ export const RUN_CHAOS = "pods:chaos";
 const isTyping = (el) =>
   el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
+// `closedby="any"` (click outside to close) is not in every browser yet.
+const nativeLightDismiss = () => "closedBy" in HTMLDialogElement.prototype;
+
 /**
  * Keyboard launcher: Cmd/Ctrl+K or "/" opens it, type to filter, arrows and
  * Enter to run. Everything in it is reachable elsewhere on the site; this is
  * the fast path.
+ *
+ * It is a native modal <dialog>: the browser makes the page behind it inert,
+ * keeps focus inside, closes it on Esc and hands focus back to whatever
+ * opened it. None of that is rebuilt here.
  */
 export default function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const input = useRef(null);
+  const dialog = useRef(null);
   const list = useRef(null);
-  const returnFocus = useRef(null);
   const t = useT();
   const locale = useLocale();
   const sound = useSoundState();
@@ -148,19 +154,43 @@ export default function CommandPalette() {
     };
   }, []);
 
-  // Focus management and scroll lock.
+  // Keep the element in step with the state. showModal() moves focus to the
+  // search field (the first control inside); close() hands it back.
   useEffect(() => {
-    if (!open) return undefined;
-    returnFocus.current = document.activeElement;
-    setQuery("");
-    setActive(0);
-    lockScroll(true);
-    input.current.focus();
-    return () => {
-      lockScroll(false);
-      if (returnFocus.current instanceof HTMLElement) returnFocus.current.focus();
-    };
+    const el = dialog.current;
+    if (open && !el.open) {
+      setQuery("");
+      setActive(0);
+      el.showModal();
+    } else if (!open && el.open) {
+      el.close();
+    }
   }, [open]);
+
+  // Click outside to close, where the browser does not do it natively. Both
+  // the press and the release must land outside the panel, so dragging a text
+  // selection out of the field does not dismiss it.
+  useEffect(() => {
+    const el = dialog.current;
+    if (nativeLightDismiss()) return undefined;
+    const outside = (event) => {
+      const r = el.getBoundingClientRect();
+      return event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom;
+    };
+    let pressedOutside = false;
+    const onDown = (event) => {
+      pressedOutside = outside(event);
+    };
+    const onUp = (event) => {
+      if (pressedOutside && outside(event)) el.close();
+    };
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointerup", onUp);
+    return () => {
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointerup", onUp);
+    };
+  }, []);
 
   useEffect(() => setActive(0), [query]);
 
@@ -171,18 +201,19 @@ export default function CommandPalette() {
     if (row) row.scrollIntoView({ block: "nearest" });
   }, [active, open]);
 
-  if (!open) return null;
+  const close = () => dialog.current.close();
 
   const run = (command) => {
-    setOpen(false);
+    close();
     // Let the close (and focus restore) settle before navigating.
     requestAnimationFrame(() => command.run());
   };
 
+  // Esc is the dialog's own; Tab moves between the field and the close button.
   const onKeyDown = (event) => {
-    if (event.key === "Escape") {
-      setOpen(false);
-    } else if (event.key === "ArrowDown") {
+    // Enter while an IME is composing confirms the composition, not a command.
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "ArrowDown") {
       event.preventDefault();
       setActive((i) => (results.length ? (i + 1) % results.length : 0));
     } else if (event.key === "ArrowUp") {
@@ -191,68 +222,87 @@ export default function CommandPalette() {
     } else if (event.key === "Enter" && results[active]) {
       event.preventDefault();
       run(results[active]);
-    } else if (event.key === "Tab") {
-      // The dialog has one focusable control; keep focus on it.
-      event.preventDefault();
     }
   };
 
   return (
-    <div className="palette" onMouseDown={() => setOpen(false)}>
-      <div
-        className="palette__panel"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("palette.label")}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <label className="palette__input t-mono">
-          <span aria-hidden="true" className="accent">
-            $
-          </span>
-          <span className="sr-only">{t("palette.search")}</span>
-          <input
-            ref={input}
-            type="text"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder={t("palette.placeholder")}
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="palette-list"
-            aria-activedescendant={results[active] ? `palette-${results[active].id}` : undefined}
-            autoComplete="off"
-            spellCheck="false"
-          />
-        </label>
+    <dialog
+      ref={dialog}
+      className="palette"
+      aria-label={t("palette.label")}
+      // Esc and click-outside both close it (the effect above covers browsers
+      // without `closedby`).
+      closedby="any"
+      onClose={() => setOpen(false)}
+      // Wheel and touch over the panel or its backdrop stay out of the smooth
+      // scroll, so the page behind does not move.
+      data-lenis-prevent
+    >
+      {/* Nothing inside until it opens: no hidden list to keep up to date. */}
+      {open && (
+        <>
+          <label className="palette__input t-mono">
+            <span aria-hidden="true" className="accent">
+              $
+            </span>
+            <span className="sr-only">{t("palette.search")}</span>
+            <input
+              type="text"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={onKeyDown}
+              placeholder={t("palette.placeholder")}
+              role="combobox"
+              aria-expanded="true"
+              aria-controls="palette-list"
+              aria-activedescendant={results[active] ? `palette-${results[active].id}` : undefined}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck="false"
+              enterKeyHint="go"
+            />
+          </label>
 
-        <ul ref={list} id="palette-list" role="listbox" className="palette__list" data-lenis-prevent>
-          {results.map((command, i) => (
-            <li
-              key={command.id}
-              id={`palette-${command.id}`}
-              role="option"
-              aria-selected={i === active}
-              className={`palette__item ${i === active ? "is-active" : ""}`}
-              onMouseMove={() => setActive(i)}
-              onClick={() => run(command)}
-            >
-              <span>{command.label}</span>
-              <span className="t-mono palette__group">{command.group}</span>
-            </li>
-          ))}
-          {results.length === 0 && (
-            <li className="palette__empty t-mono">{t("palette.empty", { q: query })}</li>
-          )}
-        </ul>
+          <ul
+            ref={list}
+            id="palette-list"
+            role="listbox"
+            aria-label={t("palette.label")}
+            className="palette__list"
+            hidden={results.length === 0}
+          >
+            {results.map((command, i) => (
+              <li
+                key={command.id}
+                id={`palette-${command.id}`}
+                role="option"
+                aria-selected={i === active}
+                className={`palette__item ${i === active ? "is-active" : ""}`}
+                onMouseMove={() => setActive(i)}
+                onClick={() => run(command)}
+              >
+                <span>{command.label}</span>
+                <span className="t-mono palette__group">{command.group}</span>
+              </li>
+            ))}
+          </ul>
+          {/* Outside the listbox, which may only hold options. Announced when
+              a search comes up empty. */}
+          <p role="status" className="palette__empty t-mono">
+            {results.length === 0 ? t("palette.empty", { q: query }) : ""}
+          </p>
 
-        <p className="palette__hint t-mono" aria-hidden="true">
-          <span>{t("palette.move")}</span>
-          <span>{t("palette.run")}</span>
-          <span>{t("palette.close")}</span>
-        </p>
-      </div>
-    </div>
+          <div className="palette__hint t-mono">
+            <span aria-hidden="true">{t("palette.move")}</span>
+            <span aria-hidden="true">{t("palette.run")}</span>
+            {/* A real control, so there is a way out without a keyboard. */}
+            <button type="button" className="palette__close" onClick={close}>
+              {t("palette.close")}
+            </button>
+          </div>
+        </>
+      )}
+    </dialog>
   );
 }
