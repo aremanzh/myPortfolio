@@ -206,7 +206,10 @@ What the container's nginx (`docker/nginx.conf`) does:
 ### Script policy
 
 Each page may run scripts from this origin plus exactly the inline scripts the
-build put in it, listed by hash: `script-src 'self' 'sha256-…'`. The inline
+build put in it, listed by hash: `script-src 'self' 'sha256-…'`. One outside
+host is allowed by name, Cloudflare's analytics beacon (`THIRD_PARTY` in
+`scripts/csp.mjs`), because Cloudflare adds it at the edge and it is never
+in the build. The inline
 scripts (the reduced-motion check and React Router's hydration data) differ
 per page and per build, so `scripts/csp.mjs` hashes them after every build
 and writes the nginx `map` and header into `build/nginx`, which the
@@ -217,11 +220,11 @@ gets fresh hashes in the same build. The CMS under `/admin/` is not covered
 It ships as **Report-Only**: the browser logs what it would block to the
 console and blocks nothing. To enforce it:
 
-1. Open the live site with DevTools open and read the console. Expect one
-   report that is not ours: Cloudflare adds a small inline script for its
+1. Open the live site with DevTools open and read the console. Expect two
+   reports that are not ours: Cloudflare adds small inline scripts for its
    JavaScript bot detection, different on every request, so no hash can
-   allow it.
-2. Decide what to do about that one. Enforcing blocks it, which costs
+   allow them.
+2. Decide what to do about those. Enforcing blocks them, which costs
    Cloudflare that signal (check first that no firewall rule of yours relies
    on it); or turn JavaScript Detections off in Cloudflare's bot settings.
 3. Set `ARG CSP_MODE=enforce` in the `Dockerfile` and deploy. The smoke test

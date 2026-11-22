@@ -13,7 +13,8 @@
  *
  * The policy is `script-src 'self'` plus that page's hashes: scripts from this
  * origin (the hashed bundles in /assets) and exactly the inline scripts the
- * build produced. No 'unsafe-inline', no 'unsafe-eval'.
+ * build produced. No 'unsafe-inline', no 'unsafe-eval'. The few scripts from
+ * elsewhere are named by host in THIRD_PARTY below.
  *
  * Why per page: one header listing every page's hashes grows with each case
  * study and would eventually overflow the host proxy's 4k header buffer.
@@ -122,14 +123,25 @@ ${lines.join("\n")}
 }
 `;
 
+// Scripts from other origins that are allowed to run, by exact host. Keep it
+// short: every entry is someone else's code running on the page.
+//
+// Cloudflare Web Analytics: Cloudflare adds its beacon to the page at the
+// edge, so it is not in the build and has no hash to list. Without this
+// entry an enforced policy silently stops visits being counted. (Cloudflare
+// also adds small inline scripts for bot detection. Those change on every
+// request and cannot be allowed here; they are the reports that remain.)
+const THIRD_PARTY = ["https://static.cloudflareinsights.com"];
+
 const header = `${generated}
 # Mode: ${mode} (CSP_MODE in the Dockerfile).
-add_header ${HEADERS[mode]} "script-src 'self' $csp_script_hashes" always;
+add_header ${HEADERS[mode]} "script-src 'self' $csp_script_hashes ${THIRD_PARTY.join(" ")}" always;
 `;
 
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, "csp-map.conf"), map);
 writeFileSync(join(outDir, "csp-pages.conf"), header);
 
+const fixed = `script-src 'self'  ${THIRD_PARTY.join(" ")}`.length;
 const longest = Math.max(...pages.map((page) => page.hashes.join(" ").length));
-console.log(`csp: ${pages.length} pages, ${mode}, longest policy ${longest + 18} bytes`);
+console.log(`csp: ${pages.length} pages, ${mode}, longest policy ${longest + fixed} bytes`);
